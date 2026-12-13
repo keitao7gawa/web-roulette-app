@@ -87,9 +87,17 @@ export function useRoulette({
 
   // フォントサイズの計算
   const fontSizes = useMemo(() => {
+    // 重複ラベルは最初に出現したインデックスの角度を使う（indexOf と同じ挙動）
+    const firstIndexByText = new Map<string, number>();
+    validOptions.forEach((option, index) => {
+      if (!firstIndexByText.has(option)) {
+        firstIndexByText.set(option, index);
+      }
+    });
+
     return validOptions.map(option => {
       const textLength = option.length;
-      const segmentAngle = segmentAngles[validOptions.indexOf(option)];
+      const segmentAngle = segmentAngles[firstIndexByText.get(option) ?? -1];
       
       const angleRatio = Math.min(1, segmentAngle / 45);
       const baseSegmentSize = MAX_FONT_SIZE * angleRatio;
@@ -198,55 +206,57 @@ export function useRoulette({
     }
   };
 
-  // 同じテキストを持つセグメントを検出
-  const textSegmentMap = useMemo(() => {
-    const map = new Map<string, number[]>();
-    
-    validOptions.forEach((text, index) => {
-      if (!map.has(text)) {
-        map.set(text, [index]);
-      } else {
-        map.get(text)?.push(index);
-      }
+  // セグメントデータを1回の前向き累積パスで事前計算
+  const segmentDataList = useMemo<SegmentData[]>(() => {
+    // 重複テキストの件数と出現順を事前計算
+    const duplicateCounts = new Map<string, number>();
+    validOptions.forEach(text => {
+      duplicateCounts.set(text, (duplicateCounts.get(text) ?? 0) + 1);
     });
-    
-    return map;
-  }, [validOptions]);
 
-  // セグメントデータの計算
-  const calculateSegmentData = (index: number): SegmentData => {
+    const duplicateOrdinals = new Map<string, number>();
+    const result: SegmentData[] = [];
     let startAngle = 0;
-    for (let i = 0; i < index; i++) {
-      startAngle += segmentAngles[i];
+
+    for (let index = 0; index < validOptions.length; index++) {
+      const endAngle = startAngle + segmentAngles[index];
+
+      const startX = CENTRAL_POINT + SEGMENT_RADIUS * Math.cos((startAngle - 90) * Math.PI / 180);
+      const startY = CENTRAL_POINT + SEGMENT_RADIUS * Math.sin((startAngle - 90) * Math.PI / 180);
+      const endX = CENTRAL_POINT + SEGMENT_RADIUS * Math.cos((endAngle - 90) * Math.PI / 180);
+      const endY = CENTRAL_POINT + SEGMENT_RADIUS * Math.sin((endAngle - 90) * Math.PI / 180);
+
+      const textAngle = (startAngle + endAngle) / 2;
+      const textX = CENTRAL_POINT + TEXT_RADIUS * Math.cos((textAngle - 90) * Math.PI / 180);
+      const textY = CENTRAL_POINT + TEXT_RADIUS * Math.sin((textAngle - 90) * Math.PI / 180);
+
+      const text = validOptions[index];
+      const duplicateCount = duplicateCounts.get(text) ?? 0;
+      const duplicateIndex = duplicateOrdinals.get(text) ?? 0;
+      duplicateOrdinals.set(text, duplicateIndex + 1);
+
+      const largeArcFlag = segmentAngles[index] > 180 ? 1 : 0;
+      const path = `M ${CENTRAL_POINT} ${CENTRAL_POINT} L ${startX} ${startY} A ${SEGMENT_RADIUS} ${SEGMENT_RADIUS} 0 ${largeArcFlag} 1 ${endX} ${endY} Z`;
+
+      result.push({
+        path,
+        textX,
+        textY,
+        textRotation: textAngle + 90,
+        color: colors[index],
+        isDuplicate: duplicateCount > 1,
+        duplicateIndex: duplicateIndex
+      });
+
+      // 次の開始角は前の終了角と同じ加算結果をそのまま使う（浮動小数点の加算順序を維持）
+      startAngle = endAngle;
     }
-    const endAngle = startAngle + segmentAngles[index];
-    
-    const startX = CENTRAL_POINT + SEGMENT_RADIUS * Math.cos((startAngle - 90) * Math.PI / 180);
-    const startY = CENTRAL_POINT + SEGMENT_RADIUS * Math.sin((startAngle - 90) * Math.PI / 180);
-    const endX = CENTRAL_POINT + SEGMENT_RADIUS * Math.cos((endAngle - 90) * Math.PI / 180);
-    const endY = CENTRAL_POINT + SEGMENT_RADIUS * Math.sin((endAngle - 90) * Math.PI / 180);
-    
-    const textAngle = (startAngle + endAngle) / 2;
-    const textX = CENTRAL_POINT + TEXT_RADIUS * Math.cos((textAngle - 90) * Math.PI / 180);
-    const textY = CENTRAL_POINT + TEXT_RADIUS * Math.sin((textAngle - 90) * Math.PI / 180);
-    
-    const segments = textSegmentMap.get(validOptions[index]) || [];
-    const isDuplicateSegment = segments.length > 1;
-    const duplicateIndex = segments.indexOf(index);
-    
-    const largeArcFlag = segmentAngles[index] > 180 ? 1 : 0;
-    const path = `M ${CENTRAL_POINT} ${CENTRAL_POINT} L ${startX} ${startY} A ${SEGMENT_RADIUS} ${SEGMENT_RADIUS} 0 ${largeArcFlag} 1 ${endX} ${endY} Z`;
-    
-    return {
-      path,
-      textX,
-      textY,
-      textRotation: textAngle + 90,
-      color: colors[index],
-      isDuplicate: isDuplicateSegment,
-      duplicateIndex: duplicateIndex
-    };
-  };
+
+    return result;
+  }, [validOptions, segmentAngles, colors]);
+
+  // セグメントデータは事前計算済みの配列から O(1) で取得
+  const calculateSegmentData = (index: number): SegmentData => segmentDataList[index];
 
   // テキストの表示形式を最適化
   const optimizeTextDisplay = (text: string, fontSize: number): string => {
