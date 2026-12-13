@@ -366,7 +366,11 @@ export default function OptionsEditor({ translations }: OptionsEditorProps) {
   };
 
   const getOptionColor = (index: number): string => getColor(index);
-  const validOptionsCount = options.filter(opt => opt.text.trim() !== '' && !excludedTexts.includes(opt.id)).length;
+  const excludedIdSet = useMemo(() => new Set(excludedTexts), [excludedTexts]);
+  const validOptionsCount = useMemo(
+    () => options.filter(opt => opt.text.trim() !== '' && !excludedIdSet.has(opt.id)).length,
+    [options, excludedIdSet]
+  );
 
   const equalizeWeights = () => {
     if (isSpinning) return;
@@ -410,11 +414,19 @@ export default function OptionsEditor({ translations }: OptionsEditorProps) {
   };
 
   const filteredOptionsForDisplay = useMemo(() => {
-    const excludedSet = new Set(excludedTexts);
     // オブジェクト同一性を保つため、除外されていない元の参照をそのまま返す
-    const valid = options.filter((o) => o.text.trim() !== '' && !excludedSet.has(o.id));
+    const valid = options.filter((o) => o.text.trim() !== '' && !excludedIdSet.has(o.id));
     return valid.length > 0 ? valid : options; // 全除外回避: 全部除外されたら元配列を渡し、ガードはRoulette側のplaceholderで対応
-  }, [options, excludedTexts]);
+  }, [options, excludedIdSet]);
+
+  // 行ごとの findIndex を避けるため、元の Option 参照から最初の表示位置を引く
+  const displayIndexByOption = useMemo(() => {
+    const indexByOption = new Map<Option, number>();
+    filteredOptionsForDisplay.forEach((option, index) => {
+      if (!indexByOption.has(option)) indexByOption.set(option, index);
+    });
+    return indexByOption;
+  }, [filteredOptionsForDisplay]);
 
   const processed = useMemo(() => processForDisplay(filteredOptionsForDisplay, getColor, finalT('roulette.noOptions')), [filteredOptionsForDisplay, finalT]);
 
@@ -594,9 +606,9 @@ export default function OptionsEditor({ translations }: OptionsEditorProps) {
               // 有効配列の位置はUI色付けには使用しない（ルーレット表示順に合わせる）
               const isFocused = focusedIndex === index;
               const isValid = option.text.trim() !== '';
-              const isExcluded = excludedTexts.includes(option.id);
+              const isExcluded = excludedIdSet.has(option.id);
               const displayIndex = !isExcluded && isValid
-                ? filteredOptionsForDisplay.findIndex((o) => o === option)
+                ? displayIndexByOption.get(option) ?? -1
                 : -1;
               const displayColor = displayIndex >= 0 ? getOptionColor(displayIndex) : undefined;
               const displayPercentage = isValid ? option.weight : 0;
