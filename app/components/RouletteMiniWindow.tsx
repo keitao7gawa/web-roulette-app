@@ -9,11 +9,18 @@ const MIN_DURATION = 4;
 const MAX_DURATION = 6;
 const MINI_FONT_SIZE_MULTIPLIER = 0.6; // ミニウィンドウ用のフォントサイズ倍率
 
-export default function RouletteMiniWindow({
+export default function RouletteMiniWindow(props: RouletteMiniWindowProps) {
+  if (!props.isVisible) {
+    return null;
+  }
+
+  return <RouletteMiniWindowContent {...props} />;
+}
+
+function RouletteMiniWindowContent({
   options,
   weights,
-  colors,
-  isVisible
+  colors
 }: RouletteMiniWindowProps) {
   const {
     validOptions,
@@ -42,10 +49,6 @@ export default function RouletteMiniWindow({
     }
     return text;
   };
-
-  if (!isVisible) {
-    return null;
-  }
 
   return (
     <motion.div
