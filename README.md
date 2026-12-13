@@ -69,6 +69,6 @@ npm run dev
 
 ## 🔗 リンク
 
-- 公式サイト: [https://www.web-roulette-ex.jp/](https://www.web-roulette-ex.jp/)
+- 公式サイト: [https://roulette.keitaogawa.dpdns.org/](https://roulette.keitaogawa.dpdns.org/)
 - GitHub: [https://github.com/keitao7gawa/web-roulette-app](https://github.com/keitao7gawa/web-roulette-app)
 - 作者Twitter: [@keitao7gawa](https://twitter.com/keitao7gawa)

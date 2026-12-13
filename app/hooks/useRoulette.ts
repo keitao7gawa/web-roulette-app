@@ -267,17 +267,6 @@ export function useRoulette({
     return text;
   };
 
-  // デバッグ用のログ（本番環境では削除）
-  useEffect(() => {
-    console.log('Roulette Debug Info:', {
-      validOptions,
-      validWeights,
-      totalWeight,
-      segmentAngles,
-      colors
-    });
-  }, [validOptions, validWeights, totalWeight, segmentAngles, colors]);
-
   return {
     validOptions,
     rotation,
